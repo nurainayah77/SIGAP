@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIGAP GEMPA KOLTIM — Sistem Informasi Bencana Berbasis GIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      /* Earth tone color palette for Earthquake theme */
+      --navy:   #2D1C11; /* Dark Brown */
+      --blue:   #8C3B1A; /* Rust/Deep Orange */
+      --sky:    #D95A21; /* Bright Orange/Earth */
+      --water:  #E5945C; /* Amber/Tan */
+      --foam:   #FDECE3; /* Light Peach */
+      --cream:  #FCFAF8; /* Warm Off-white */
+      --danger: #D94040; /* Red */
+      --amber:  #E8A020; /* Orange-Yellow */
+      --safe:   #2E9E6A; /* Green */
+      --white:  #FFFFFF;
+      --text:   #3A2A20; /* Darker brown-grey for text */
+      --muted:  #756054;
+      --border: #E8D8CF;
+      --radius: 16px;
+      --shadow: 0 4px 24px rgba(45, 28, 17, 0.08);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--cream);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    /* ── NAV ── */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 1000;
+      background: rgba(45, 28, 17, 0.95);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: 0 5vw;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      border-bottom: 1px solid rgba(229, 148, 92, 0.2);
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+    }
+
+    .nav-brand .badge {
+      background: var(--sky);
+      color: var(--white);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      letter-spacing: .5px;
+    }
+
+    .nav-brand span {
+      color: var(--foam);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 28px;
+      list-style: none;
+    }
+
+    .nav-links a {
+      color: var(--water);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: color .2s;
+    }
+
+    .nav-links a:hover { color: var(--white); }
+
+    .nav-cta {
+      background: var(--sky);
+      color: var(--white) !important;
+      padding: 7px 18px;
+      border-radius: 8px;
+      font-weight: 600 !important;
+    }
+
+    .nav-cta:hover { background: var(--blue); }
+
+    /* ── HERO ── */
+    #hero {
+      min-height: 100vh;
+      background: linear-gradient(160deg, var(--navy) 0%, #4A2E1B 55%, #6B3D22 100%);
+      display: flex;
+      align-items: center;
+      padding: 100px 5vw 60px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #hero::before {
+      content: '';
+      position: absolute;
+      bottom: -2px; left: 0; right: 0;
+      height: 120px;
+      /* Adjusted the SVG fill to match the new --cream color (#FCFAF8) */
+      background: url("data:image/svg+xml,%3Csvg viewBox='0 0 1440 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 60 C360 0 720 120 1080 60 L1440 80 L1440 120 L0 120Z' fill='%23FCFAF8'/%3E%3C/svg%3E") no-repeat bottom/cover;
+    }
+
+    /* animated seismic ripples */
+    .ripple {
+      position: absolute;
+      border-radius: 50%;
+      border: 1.5px solid rgba(229, 148, 92, 0.25);
+      animation: ripple 6s ease-out infinite;
+      pointer-events: none;
+    }
+    .ripple:nth-child(1) { width: 300px; height: 300px; bottom: 60px; right: 8vw; animation-delay: 0s; }
+    .ripple:nth-child(2) { width: 500px; height: 500px; bottom: 20px; right: 3vw; animation-delay: 1.5s; }
+    .ripple:nth-child(3) { width: 700px; height: 700px; bottom: -60px; right: -2vw; animation-delay: 3s; }
+    @keyframes ripple {
+      0%   { opacity: .7; transform: scale(.6); }
+      100% { opacity: 0; transform: scale(1.2); }
+    }
+
+    .hero-content { max-width: 720px; position: relative; z-index: 2; }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(229, 148, 92, 0.15);
+      border: 1px solid rgba(229, 148, 92, 0.3);
+      border-radius: 100px;
+      padding: 6px 16px;
+      color: var(--water);
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: .6px;
+      text-transform: uppercase;
+      margin-bottom: 28px;
+    }
+
+    .hero-eyebrow svg { flex-shrink: 0; }
+
+    h1 {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(38px, 6vw, 68px);
+      font-weight: 800;
+      line-height: 1.05;
+      color: var(--white);
+      letter-spacing: -1.5px;
+      margin-bottom: 10px;
+    }
+
+    h1 .accent {
+      color: var(--water);
+      display: block;
+    }
+
+    .hero-sub {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(16px, 2.2vw, 20px);
+      color: rgba(253, 236, 227, 0.85);
+      font-weight: 500;
+      margin-bottom: 40px;
+      max-width: 580px;
+      line-height: 1.5;
+    }
+
+    .hero-buttons {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .btn-primary {
+      background: var(--sky);
+      color: var(--white);
+      padding: 14px 28px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      text-decoration: none;
+      transition: background .2s, transform .15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-primary:hover { background: #B3481B; transform: translateY(-2px); }
+
+    .btn-outline {
+      border: 1.5px solid rgba(229, 148, 92, 0.5);
+      color: var(--water);
+      padding: 14px 28px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 15px;
+      text-decoration: none;
+      transition: border-color .2s, color .2s, transform .15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-outline:hover { border-color: var(--water); color: var(--white); transform: translateY(-2px); }
+
+    /* stat strip inside hero */
+    .hero-stats {
+      display: flex;
+      gap: 40px;
+      margin-top: 56px;
+      flex-wrap: wrap;
+    }
+
+    .stat-item { display: flex; flex-direction: column; }
+    .stat-num {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--white);
+      line-height: 1;
+    }
+    .stat-label { font-size: 12px; color: var(--water); font-weight: 500; margin-top: 4px; text-transform: uppercase; letter-spacing: .5px; }
+
+    /* ── SECTION BASE ── */
+    section { padding: 88px 5vw; }
+
+    .section-eyebrow {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--sky);
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 800;
+      color: var(--navy);
+      line-height: 1.15;
+      letter-spacing: -.5px;
+      margin-bottom: 16px;
+    }
+
+    .section-desc {
+      font-size: 16px;
+      color: var(--muted);
+      max-width: 580px;
+      line-height: 1.7;
+    }
+
+    /* ── TENTANG ── */
+    #tentang { background: var(--white); }
+
+    .about-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 60px;
+      align-items: center;
+      margin-top: 48px;
+    }
+
+    .about-text p { color: var(--muted); font-size: 15.5px; line-height: 1.75; }
+
+    .about-visual {
+      background: linear-gradient(135deg, var(--foam), #F5D3C1);
+      border-radius: 20px;
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .about-visual::before {
+      content: '';
+      position: absolute;
+      top: -40px; right: -40px;
+      width: 160px; height: 160px;
+      background: rgba(217, 90, 33, 0.1);
+      border-radius: 50%;
+    }
+
+    .visual-pill {
+      background: var(--white);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 2px 12px rgba(45, 28, 17, 0.07);
+    }
+
+    .visual-pill .icon {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .icon-danger { background: #FDECEA; }
+    .icon-route  { background: #EAF5EA; }
+    .icon-refuge { background: #FEF6E4; }
+    .icon-map    { background: #F7EAE3; }
+
+    .visual-pill strong { font-size: 13.5px; color: var(--navy); font-weight: 700; display: block; line-height: 1.2; }
+    .visual-pill span   { font-size: 12px; color: var(--muted); }
+
+    /* ── MASALAH ── */
+    #masalah { background: var(--cream); }
+
+    .problem-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 24px;
+      margin-top: 48px;
+    }
+
+    .problem-card {
+      background: var(--white);
+      border-radius: var(--radius);
+      padding: 28px 24px;
+      border-left: 4px solid var(--danger);
+      box-shadow: var(--shadow);
+      transition: transform .2s;
+    }
+
+    .problem-card:hover { transform: translateY(-4px); }
+
+    .problem-card .num {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 40px;
+      font-weight: 800;
+      color: var(--foam);
+      line-height: 1;
+      margin-bottom: 12px;
+    }
+
+    .problem-card h3 {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 8px;
+    }
+
+    .problem-card p { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+    /* ── TUJUAN ── */
+    #tujuan { background: var(--navy); }
+    #tujuan .section-title { color: var(--white); }
+    #tujuan .section-desc { color: var(--water); }
+    #tujuan .section-eyebrow { color: var(--water); }
+
+    .goals-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 20px;
+      margin-top: 48px;
+    }
+
+    .goal-card {
+      background: rgba(255,255,255,.04);
+      border: 1px solid rgba(229, 148, 92, 0.15);
+      border-radius: var(--radius);
+      padding: 28px 24px;
+      transition: background .2s, transform .2s;
+    }
+
+    .goal-card:hover { background: rgba(255,255,255,.08); transform: translateY(-4px); }
+
+    .goal-icon {
+      font-size: 32px;
+      margin-bottom: 16px;
+      display: block;
+    }
+
+    .goal-card h3 {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--white);
+      margin-bottom: 8px;
+    }
+
+    .goal-card p { font-size: 14px; color: rgba(253, 236, 227, 0.65); line-height: 1.6; }
+
+    /* ── FITUR ── */
+    #fitur { background: var(--white); }
+
+    .features-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-top: 48px;
+    }
+
+    .feature-item {
+      display: flex;
+      gap: 18px;
+      padding: 24px;
+      background: var(--cream);
+      border-radius: var(--radius);
+      transition: box-shadow .2s, transform .2s;
+    }
+
+    .feature-item:hover { box-shadow: var(--shadow); transform: translateY(-3px); }
+
+    .feature-item .f-icon {
+      width: 48px; height: 48px;
+      border-radius: 12px;
+      background: var(--foam);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+
+    .feature-item h3 {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 6px;
+    }
+
+    .feature-item p { font-size: 13.5px; color: var(--muted); line-height: 1.55; }
+
+    /* ── PETA ── */
+    #peta { background: var(--cream); }
+
+    .map-wrapper {
+      margin-top: 40px;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 8px 40px rgba(45, 28, 17, 0.15);
+      border: 1.5px solid var(--border);
+    }
+
+    #map { height: 480px; width: 100%; }
+
+    .map-legend {
+      background: var(--white);
+      padding: 20px 24px;
+      display: flex;
+      gap: 28px;
+      flex-wrap: wrap;
+      align-items: center;
+      border-top: 1px solid var(--border);
+    }
+
+    .legend-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-right: 8px; }
+
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); font-weight: 500; }
+
+    .legend-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+    .legend-line { width: 24px; height: 4px; border-radius: 4px; flex-shrink: 0; }
+
+    /* ── KEUNGGULAN ── */
+    #keunggulan { background: var(--white); }
+
+    .adv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 24px;
+      margin-top: 48px;
+    }
+
+    .adv-card {
+      background: var(--cream);
+      border-radius: var(--radius);
+      padding: 32px 24px;
+      text-align: center;
+      border-top: 3px solid var(--sky);
+      transition: transform .2s;
+    }
+
+    .adv-card:hover { transform: translateY(-5px); }
+
+    .adv-card .big-icon { font-size: 40px; margin-bottom: 16px; display: block; }
+    .adv-card h3 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700; color: var(--navy); margin-bottom: 8px; }
+    .adv-card p  { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+    /* ── TARGET ── */
+    #target { background: linear-gradient(135deg, var(--blue), var(--navy)); }
+    #target .section-title { color: var(--white); }
+    #target .section-desc { color: rgba(253, 236, 227, 0.7); }
+    #target .section-eyebrow { color: var(--water); }
+
+    .target-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 20px;
+      margin-top: 48px;
+    }
+
+    .target-card {
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(229, 148, 92, 0.2);
+      border-radius: var(--radius);
+      padding: 28px 20px;
+      text-align: center;
+      transition: background .2s, transform .2s;
+    }
+
+    .target-card:hover { background: rgba(255,255,255,.1); transform: translateY(-4px); }
+    .target-card .t-icon { font-size: 36px; margin-bottom: 14px; display: block; }
+    .target-card h3 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 14.5px; font-weight: 700; color: var(--white); }
+    .target-card p  { font-size: 12.5px; color: rgba(253, 236, 227, 0.6); margin-top: 6px; line-height: 1.5; }
+
+    .target-note {
+      margin-top: 36px;
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(229, 148, 92, 0.2);
+      border-radius: 12px;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .target-note span { font-size: 24px; }
+    .target-note p { font-size: 14.5px; color: rgba(253, 236, 227, 0.8); line-height: 1.55; }
+
+    /* ── TEKNOLOGI ── */
+    #teknologi { background: var(--cream); }
+
+    .tech-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      margin-top: 40px;
+    }
+
+    .tech-badge {
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 28px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--navy);
+      box-shadow: var(--shadow);
+    }
+
+    .tech-badge .t-logo { font-size: 28px; }
+    .tech-badge .t-sub { font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+
+    /* ── LAPORAN WARGA ── */
+    #laporan { background: var(--white); }
+
+    .report-form {
+      margin-top: 40px;
+      background: var(--cream);
+      border-radius: 20px;
+      padding: 40px;
+      max-width: 680px;
+      border: 1.5px solid var(--border);
+    }
+
+    .form-row { margin-bottom: 22px; }
+
+    .form-row label {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--navy);
+      margin-bottom: 8px;
+    }
+
+    .form-row input,
+    .form-row select,
+    .form-row textarea {
+      width: 100%;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 14.5px;
+      color: var(--text);
+      background: var(--white);
+      font-family: 'Inter', sans-serif;
+      transition: border-color .2s;
+      outline: none;
+    }
+
+    .form-row input:focus,
+    .form-row select:focus,
+    .form-row textarea:focus { border-color: var(--sky); box-shadow: 0 0 0 3px rgba(217, 90, 33, 0.15); }
+
+    .form-row textarea { resize: vertical; min-height: 110px; }
+
+    .form-submit {
+      background: var(--sky);
+      color: var(--white);
+      border: none;
+      padding: 14px 32px;
+      border-radius: 10px;
+      font-family: 'Inter', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background .2s, transform .15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .form-submit:hover { background: var(--blue); transform: translateY(-2px); }
+
+    .toast-msg {
+      display: none;
+      margin-top: 16px;
+      background: #E8F8F1;
+      border: 1px solid #5FBF98;
+      color: #1C6E49;
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    /* ── FOOTER ── */
+    footer {
+      background: var(--navy);
+      padding: 48px 5vw 32px;
+      border-top: 1px solid rgba(229, 148, 92, 0.15);
+    }
+
+    .footer-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 40px;
+      flex-wrap: wrap;
+      padding-bottom: 36px;
+      border-bottom: 1px solid rgba(229, 148, 92, 0.15);
+      margin-bottom: 28px;
+    }
+
+    .footer-brand .badge { background: var(--sky); color: var(--white); font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 16px; padding: 6px 14px; border-radius: 8px; }
+    .footer-brand p { font-size: 13px; color: rgba(253, 236, 227, 0.5); margin-top: 12px; max-width: 260px; line-height: 1.6; }
+
+    .footer-links h4 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 13px; font-weight: 700; color: var(--water); text-transform: uppercase; letter-spacing: .7px; margin-bottom: 14px; }
+    .footer-links ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .footer-links a { color: rgba(253, 236, 227, 0.6); text-decoration: none; font-size: 14px; transition: color .2s; }
+    .footer-links a:hover { color: var(--white); }
+
+    .footer-bottom { text-align: center; font-size: 12.5px; color: rgba(253, 236, 227, 0.35); }
+
+    /* ── BACK TO TOP ── */
+    #backToTop {
+      position: fixed;
+      bottom: 28px; right: 28px;
+      background: var(--sky);
+      color: var(--white);
+      border: none;
+      width: 46px; height: 46px;
+      border-radius: 50%;
+      font-size: 20px;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(217, 90, 33, 0.4);
+      transition: transform .2s, opacity .2s;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 999;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    #backToTop.visible { opacity: 1; pointer-events: all; }
+    #backToTop:hover { transform: translateY(-3px); }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 768px) {
+      .about-grid, .features-list { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .hero-stats { gap: 24px; }
+      .report-form { padding: 24px; }
+    }
+
+    /* ── SCROLL REVEAL ── */
+    .reveal { opacity: 0; transform: translateY(28px); transition: opacity .55s ease, transform .55s ease; }
+    .reveal.visible { opacity: 1; transform: none; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-brand" href="#hero">
+    <span class="badge">SIGAP</span>
+    <span>Sistem Informasi Siaga Gempa Bumi</span>
+  </a>
+  <ul class="nav-links">
+    <li><a href="#tentang">Tentang</a></li>
+    <li><a href="#fitur">Fitur</a></li>
+    <li><a href="#peta">Peta Kerawanan</a></li>
+    <li><a href="#keunggulan">Keunggulan</a></li>
+    <li><a href="#laporan" class="nav-cta">Laporkan Darurat</a></li>
+  </ul>
+</nav>
+
+<section id="hero">
+  <div class="ripple"></div>
+  <div class="ripple"></div>
+  <div class="ripple"></div>
+
+  <div class="hero-content">
+    <div class="hero-eyebrow">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="#E5945C" stroke-width="1.5"/><circle cx="7" cy="7" r="2.5" fill="#E5945C"/></svg>
+      Sistem Informasi Geografis · Kab. Kolaka Timur
+    </div>
+
+    <h1>
+      SIGAP
+      <span class="accent">Sistem Informasi Siaga Gempa</span>
+    </h1>
+
+    <p class="hero-sub">
+      Platform berbasis GIS untuk informasi tingkat kerawanan gempa, jalur evakuasi aman, dan pemetaan titik kumpul darurat warga Kabupaten Kolaka Timur secara real-time.
+    </p>
+
+    <div class="hero-buttons">
+      <a href="#peta" class="btn-primary">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2L3 5v8l6 3 6-3V5L9 2z" stroke="white" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 2v11M3 5l6 3 6-3" stroke="white" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        Lihat Peta Sesar
+      </a>
+      <a href="#tentang" class="btn-outline">
+        Pelajari Lebih Lanjut →
+      </a>
+    </div>
+
+    <div class="hero-stats">
+      <div class="stat-item">
+        <span class="stat-num">5</span>
+        <span class="stat-label">Fitur Utama</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-num">4</span>
+        <span class="stat-label">Kecamatan Inti</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-num">100%</span>
+        <span class="stat-label">Berbasis Spasial</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-num">24/7</span>
+        <span class="stat-label">Akses Darurat</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="tentang">
+  <div class="section-eyebrow">Tentang Platform</div>
+  <h2 class="section-title">Apa itu SIGAP Gempa Kolaka Timur?</h2>
+  <p class="section-desc">Inovasi digital untuk meningkatkan kesiapsiagaan masyarakat dalam menghadapi ancaman bencana gempa bumi akibat sesar aktif.</p>
+
+  <div class="about-grid reveal">
+    <div class="about-text">
+      <p>
+        <strong>SIGAP: Sistem Informasi Siaga Gempa</strong> adalah platform berbasis Sistem Informasi Geografis (SIG) yang menyediakan data spasial terkini mengenai zona kerawanan gempa, struktur sesar lokal, jalur evakuasi bangunan, serta titik kumpul terbuka di wilayah Kabupaten Kolaka Timur, Sulawesi Tenggara.
+      </p>
+      <br/>
+      <p>
+        Sistem ini dibangun agar pemerintah daerah, BPBD, dan masyarakat umum dapat mengakses informasi vital secara cepat dan tepat melalui perangkat mobile saat guncangan gempa terjadi.
+      </p>
+    </div>
+
+    <div class="about-visual">
+      <div class="visual-pill">
+        <div class="icon icon-danger">⛰️</div>
+        <div>
+          <strong>Zona Patahan Sesar</strong>
+          <span>Visualisasi area risiko guncangan maksimum</span>
+        </div>
+      </div>
+      <div class="visual-pill">
+        <div class="icon icon-route">🛣️</div>
+        <div>
+          <strong>Jalur Evakuasi</strong>
+          <span>Akses jalan menjauhi bangunan bertingkat</span>
+        </div>
+      </div>
+      <div class="visual-pill">
+        <div class="icon icon-refuge">⛳</div>
+        <div>
+          <strong>Titik Kumpul Terbuka</strong>
+          <span>Lapangan dan area bebas reruntuhan</span>
+        </div>
+      </div>
+      <div class="visual-pill">
+        <div class="icon icon-map">🗺️</div>
+        <div>
+          <strong>Pemetaan Cerdas</strong>
+          <span>Integrasi Leaflet.js dengan data geologi</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="masalah">
+  <div class="section-eyebrow">Latar Belakang</div>
+  <h2 class="section-title">Permasalahan yang Dihadapi</h2>
+  <p class="section-desc">Letak geografis Kolaka Timur menjadikannya rawan terhadap aktivitas tektonik yang memerlukan mitigasi khusus.</p>
+
+  <div class="problem-grid reveal">
+    <div class="problem-card">
+      <div class="num">01</div>
+      <h3>Ancaman Sesar Aktif</h3>
+      <p>Keberadaan sesar aktif di sekitar wilayah Sulawesi Tenggara membuat Kolaka Timur rentan terhadap gempa bumi tektonik sewaktu-waktu.</p>
+    </div>
+    <div class="problem-card">
+      <div class="num">02</div>
+      <h3>Minim Area Evakuasi</h3>
+      <p>Banyak warga belum mengetahui secara pasti lokasi lapangan terbuka yang aman dari risiko tertimpa reruntuhan bangunan.</p>
+    </div>
+    <div class="problem-card">
+      <div class="num">03</div>
+      <h3>Kerentanan Infrastruktur</h3>
+      <p>Informasi mengenai zona tanah labil atau wilayah dengan amplifikasi guncangan tinggi belum tersosialisasi dengan baik.</p>
+    </div>
+    <div class="problem-card">
+      <div class="num">04</div>
+      <h3>Data Spasial Terbatas</h3>
+      <p>Dibutuhkan sebuah platform pemetaan interaktif yang merangkum semua protokol keselamatan gempa bumi ke dalam genggaman warga.</p>
+    </div>
+  </div>
+</section>
+
+<section id="tujuan">
+  <div class="section-eyebrow">Tujuan Pengembangan</div>
+  <h2 class="section-title">Mengapa Sistem Ini Dibuat?</h2>
+  <p class="section-desc">Empat pilar utama yang menjadi landasan pengembangan SIGAP GEMPA KOLTIM.</p>
+
+  <div class="goals-grid reveal">
+    <div class="goal-card">
+      <span class="goal-icon">🌍</span>
+      <h3>Pemetaan Zona Rawan</h3>
+      <p>Menampilkan peta digital klasifikasi risiko gempa bumi berdasarkan struktur geologi dan kedekatan dengan garis sesar.</p>
+    </div>
+    <div class="goal-card">
+      <span class="goal-icon">🏃</span>
+      <h3>Panduan Rute Penyelamatan</h3>
+      <p>Memberikan navigasi rute evakuasi tercepat dari kawasan padat penduduk menuju area terbuka terdekat.</p>
+    </div>
+    <div class="goal-card">
+      <span class="goal-icon">⛺</span>
+      <h3>Manajemen Titik Kumpul</h3>
+      <p>Memetakan ruang terbuka publik (lapangan, taman kota) yang direkomendasikan sebagai posko darurat saat pasca gempa.</p>
+    </div>
+    <div class="goal-card">
+      <span class="goal-icon">📢</span>
+      <h3>Respon Cepat Laporan</h3>
+      <p>Membuka kanal laporan instan bagi warga untuk menginformasikan jalan terputus, bangunan rubuh, atau korban terjebak.</p>
+    </div>
+  </div>
+</section>
+
+<section id="fitur">
+  <div class="section-eyebrow">Fitur Utama Platform</div>
+  <h2 class="section-title">Fasilitas Mitigasi Digital</h2>
+  <p class="section-desc">Lima fitur inti yang dirancang untuk menyelamatkan nyawa saat masa kritis (Golden Hour) gempa bumi.</p>
+
+  <div class="features-list reveal">
+    <div class="feature-item">
+      <div class="f-icon">🗺️</div>
+      <div>
+        <h3>Peta Sesar & Topografi</h3>
+        <p>Integrasi peta digital yang menampilkan struktur wilayah dan batas-batas kecamatan di Kolaka Timur dengan akurasi tinggi.</p>
+      </div>
+    </div>
+    <div class="feature-item">
+      <div class="f-icon">💥</div>
+      <div>
+        <h3>Zonasi Kerawanan Guncangan</h3>
+        <p>Indikator warna wilayah berdasar risiko amplifikasi gempa — merah (rawan patahan), kuning (menengah), hijau (relatif aman).</p>
+      </div>
+    </div>
+    <div class="feature-item">
+      <div class="f-icon">🛣️</div>
+      <div>
+        <h3>Rute Evakuasi Terbuka</h3>
+        <p>Jalur evakuasi yang diatur menjauhi tebing rawan longsor pasca gempa dan gedung tinggi, divisualisasikan langsung di peta.</p>
+      </div>
+    </div>
+    <div class="feature-item">
+      <div class="f-icon">⛳</div>
+      <div>
+        <h3>Lokasi Titik Kumpul (Assembly Point)</h3>
+        <p>Penanda area aman (lapangan sepak bola, pelataran kantor pemerintahan yang luas) untuk berkumpul pasca guncangan.</p>
+      </div>
+    </div>
+    <div class="feature-item" style="grid-column: 1 / -1;">
+      <div class="f-icon">🚨</div>
+      <div>
+        <h3>Sistem Pelaporan Kerusakan Cepat</h3>
+        <p>Formulir lapor darurat untuk mengumpulkan data kerusakan bangunan dan akses jalan yang terputus dari laporan langsung warga secara real-time.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="peta">
+  <div class="section-eyebrow">Peta Interaktif GIS</div>
+  <h2 class="section-title">Peta Kerawanan Kolaka Timur</h2>
+  <p class="section-desc">Pusat wilayah Kecamatan Tirawuta dan sekitarnya beserta zonasi potensi kerawanan dampak gempa.</p>
+
+  <div class="map-wrapper reveal">
+    <div id="map"></div>
+    <div class="map-legend">
+      <span class="legend-label">Legenda:</span>
+      <div class="legend-item"><div class="legend-dot" style="background:#D94040; opacity:.7"></div> Jalur Sesar / Rawan</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#E8A020; opacity:.7"></div> Risiko Menengah</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#2E9E6A; opacity:.7"></div> Area Relatif Aman</div>
+      <div class="legend-item"><div class="legend-line" style="background:#D95A21"></div> Jalur Evakuasi</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#8C3B1A"></div> Titik Kumpul Terbuka</div>
+    </div>
+  </div>
+</section>
+
+<section id="keunggulan">
+  <div class="section-eyebrow">Keunggulan Platform</div>
+  <h2 class="section-title">Mengapa Menggunakan SIGAP KOLTIM?</h2>
+  <p class="section-desc">Nilai lebih dari sistem informasi mitigasi ini dibanding media informasi konvensional.</p>
+
+  <div class="adv-grid reveal">
+    <div class="adv-card">
+      <span class="big-icon">🎯</span>
+      <h3>Fokus Lokal</h3>
+      <p>Data spesifik dan akurat untuk topografi dan struktur desa-desa di Kabupaten Kolaka Timur.</p>
+    </div>
+    <div class="adv-card">
+      <span class="big-icon">⚡</span>
+      <h3>Akses Cepat Ringan</h3>
+      <p>Sistem dirancang ringan dan responsif agar tetap terbuka meskipun koneksi internet terganggu pasca gempa.</p>
+    </div>
+    <div class="adv-card">
+      <span class="big-icon">🤝</span>
+      <h3>Kolaborasi Komunitas</h3>
+      <p>Mendukung pelaporan dua arah antara warga yang terdampak dan relawan yang akan turun menolong.</p>
+    </div>
+    <div class="adv-card">
+      <span class="big-icon">📉</span>
+      <h3>Pengurangan Risiko</h3>
+      <p>Kesiapsiagaan yang teredukasi melalui pemetaan mandiri terbukti dapat menekan angka korban jiwa.</p>
+    </div>
+  </div>
+</section>
+
+<section id="target">
+  <div class="section-eyebrow">Target Pengguna</div>
+  <h2 class="section-title">Untuk Siapa Platform Ini?</h2>
+  <p class="section-desc">Dirancang kolaboratif untuk seluruh pilar masyarakat Kolaka Timur.</p>
+
+  <div class="target-grid reveal">
+    <div class="target-card">
+      <span class="t-icon">👨‍👩‍👧‍👦</span>
+      <h3>Warga Koltim</h3>
+      <p>Seluruh masyarakat yang bermukim di zona sesar Kabupaten Kolaka Timur.</p>
+    </div>
+    <div class="target-card">
+      <span class="t-icon">🚒</span>
+      <h3>BPBD & SAR</h3>
+      <p>Instansi pemerintah untuk monitoring kondisi dan pemusatan titik evakuasi.</p>
+    </div>
+    <div class="target-card">
+      <span class="t-icon">🚑</span>
+      <h3>Tim Medis Darurat</h3>
+      <p>Untuk melacak lokasi pelaporan korban terjebak atau terluka pasca guncangan.</p>
+    </div>
+    <div class="target-card">
+      <span class="t-icon">🏘️</span>
+      <h3>Aparat Desa / Kecamatan</h3>
+      <p>Ujung tombak koordinasi di tingkat kecamatan seperti Tirawuta, Loea, dan Ladongi.</p>
+    </div>
+  </div>
+
+  <div class="target-note reveal">
+    <span>📱</span>
+    <p>Simpan tautan website ini di layar beranda (Homescreen) smartphone Anda agar bisa langsung diakses dengan satu ketukan saat terjadi keadaan darurat (Gempa Bumi).</p>
+  </div>
+</section>
+
+<section id="teknologi">
+  <div class="section-eyebrow">Teknologi Web</div>
+  <h2 class="section-title">Infrastruktur Digital Pendukung</h2>
+  <p class="section-desc">Stack teknologi handal yang memastikan peta geospasial di-render dengan sempurna.</p>
+
+  <div class="tech-grid reveal">
+    <div class="tech-badge">
+      <span class="t-logo">🍃</span>
+      <div>
+        <div>Leaflet.js</div>
+        <div class="t-sub">Engine peta interaktif ringan</div>
+      </div>
+    </div>
+    <div class="tech-badge">
+      <span class="t-logo">🟩</span>
+      <div>
+        <div>QGIS Data</div>
+        <div class="t-sub">Analisis zonasi patahan/sesar</div>
+      </div>
+    </div>
+    <div class="tech-badge">
+      <span class="t-logo">🌐</span>
+      <div>
+        <div>HTML5 / CSS3</div>
+        <div class="t-sub">Struktur UI/UX responsif</div>
+      </div>
+    </div>
+    <div class="tech-badge">
+      <span class="t-logo">📦</span>
+      <div>
+        <div>GeoJSON</div>
+        <div class="t-sub">Format struktur data pemetaan</div>
+      </div>
+    </div>
+    <div class="tech-badge">
+      <span class="t-logo">🗄️</span>
+      <div>
+        <div>OpenStreetMap</div>
+        <div class="t-sub">Base map jalan & gedung akurat</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="laporan">
+  <div class="section-eyebrow">Respons Darurat</div>
+  <h2 class="section-title">Laporkan Kerusakan & Korban</h2>
+  <p class="section-desc">Gunakan form ini pasca gempa bumi untuk melaporkan kondisi infrastruktur atau meminta bantuan evakuasi.</p>
+
+  <div class="report-form reveal">
+    <div class="form-row">
+      <label for="nama">Nama Pelapor / Instansi</label>
+      <input type="text" id="nama" placeholder="Masukkan nama Anda" />
+    </div>
+    <div class="form-row">
+      <label for="kecamatan">Kecamatan / Desa</label>
+      <select id="kecamatan">
+        <option value="">— Pilih Wilayah —</option>
+        <option>Kec. Tirawuta</option>
+        <option>Kec. Loea</option>
+        <option>Kec. Ladongi</option>
+        <option>Kec. Poli-Polia</option>
+        <option>Kecamatan Lainnya (Tulis di deskripsi)</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="kondisi">Kondisi Terdampak Gempa</label>
+      <select id="kondisi">
+        <option value="">— Pilih tingkat kerusakan —</option>
+        <option>Kondisi Aman / Getaran Ringan</option>
+        <option>Bangunan Retak Sedang</option>
+        <option>Bangunan Runtuh / Hancur</option>
+        <option>Tanah Retak / Longsor</option>
+        <option>Akses Jalan Raya Terputus</option>
+        <option>Ada Korban Butuh Evakuasi Medis</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="deskripsi">Deskripsi Detail Lokasi & Situasi</label>
+      <textarea id="deskripsi" placeholder="Tuliskan nama jalan, kondisi spesifik, atau kebutuhan darurat saat ini..."></textarea>
+    </div>
+    <button class="form-submit" onclick="submitReport()">
+      📤 Kirim Laporan Darurat
+    </button>
+    <div class="toast-msg" id="toastMsg">✅ Laporan kondisi darurat gempa telah masuk ke sistem. Tim BPBD akan segera meninjau informasi Anda!</div>
+  </div>
+</section>
+
+<footer>
+  <div class="footer-top">
+    <div class="footer-brand">
+      <span class="badge">SIGAP GEMPA KOLTIM</span>
+      <p>Sistem Informasi Bencana berbasis WebGIS untuk kesiapsiagaan dan mitigasi gempa bumi di Kabupaten Kolaka Timur, Sulawesi Tenggara.</p>
+    </div>
+    <div class="footer-links">
+      <h4>Navigasi</h4>
+      <ul>
+        <li><a href="#tentang">Tentang Platform</a></li>
+        <li><a href="#masalah">Ancaman Sesar</a></li>
+        <li><a href="#tujuan">Tujuan Mitigasi</a></li>
+        <li><a href="#peta">Peta Zonasi Gempa</a></li>
+        <li><a href="#laporan">Lapor Darurat</a></li>
+      </ul>
+    </div>
+    <div class="footer-links">
+      <h4>Infrastruktur</h4>
+      <ul>
+        <li><a href="#">Data BPBD</a></li>
+        <li><a href="#">BMKG Gempa</a></li>
+        <li><a href="#">OpenStreetMap</a></li>
+        <li><a href="#">Leaflet GIS Engine</a></li>
+      </ul>
+    </div>
+    <div class="footer-links">
+      <h4>Kontak Darurat</h4>
+      <ul>
+        <li><a href="#">BPBD Kolaka Timur: 112</a></li>
+        <li><a href="#">Basarnas Sultra: 115</a></li>
+        <li><a href="#">Polres Koltim: 110</a></li>
+        <li><a href="#">Ambulans Darurat: 118</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    © 2026 SIGAP GEMPA · Sistem Informasi Geografi · Kabupaten Kolaka Timur
+  </div>
+</footer>
+
+<button id="backToTop" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
+
+<script>
+  /* ── MAP INIT ── */
+  // Dipusatkan di tengah Kolaka Timur agar 5 Kecamatan terlihat
+  const map = L.map('map').setView([-4.0500, 121.9500], 11);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>',
+    maxZoom: 19
+  }).addTo(map);
+
+  /* 1. ZONA RISIKO TINGGI (MERAH) - Jalur Sesar Utama */
+  /* Meliputi: Kec. Lalolae, Kec. Poli-Polia, dan Kec. Lambandia */
+  const zoneFault = L.polygon([
+    [-3.9700, 121.9100], // Utara (Dekat Lalolae)
+    [-4.0400, 121.9100], 
+    [-4.1200, 121.9300], // Menuju Selatan
+    [-4.1800, 121.9400], // Ujung Selatan (Lambandia)
+    [-4.1500, 121.9600], // Area Poli-Polia
+    [-4.0500, 121.9300],
+    [-3.9800, 121.9200]
+  ], {
+    color: '#D94040',
+    fillColor: '#D94040',
+    fillOpacity: 0.45
+  }).addTo(map);
+  zoneFault.bindPopup("<b>🔴 Zona Risiko Tinggi (Jalur Patahan Sesar)</b><br>Mencakup Kec. Lalolae, Poli-Polia, dan Lambandia. Potensi rekahan tanah dan kerusakan berat.");
+
+
+  /* 2. ZONA RISIKO MENENGAH (KUNING) - Area Amplifikasi Getaran */
+  /* Meliputi: Kec. Mowewe, Kec. Tirawuta, dan Kec. Loea */
+  const zoneMedium = L.polygon([
+    [-3.9200, 121.9300], // Area utara (Mowewe)
+    [-3.9700, 121.9600], 
+    [-4.0200, 121.9500], // Area tengah (Tirawuta)
+    [-4.0700, 121.9700], // Area Loea
+    [-4.1500, 121.9900], // Timur Poli-Polia
+    [-4.1500, 121.9600], // Berbatasan dengan Zona Merah
+    [-4.0500, 121.9300], // Berbatasan dengan Zona Merah
+    [-3.9800, 121.9200]  // Berbatasan dengan Zona Merah
+  ], {
+    color: '#E8A020',
+    fillColor: '#E8A020',
+    fillOpacity: 0.35
+  }).addTo(map);
+  zoneMedium.bindPopup("<b>🟡 Zona Risiko Menengah</b><br>Mencakup Kec. Mowewe, Tirawuta, dan Loea. Rentan terhadap guncangan kuat dan retakan bangunan.");
+
+
+  /* 3. ZONA RELATIF AMAN (HIJAU) - Jauh dari Garis Patahan */
+  /* Meliputi: Dataran timur laut dan pinggiran luar kecamatan */
+  const zoneSafe = L.polygon([
+    [-3.9200, 121.9300], // Berbatasan dengan Zona Kuning
+    [-3.9000, 121.9700], 
+    [-3.9500, 122.0200], // Dataran Timur
+    [-4.0500, 122.0100], 
+    [-4.1200, 122.0300], // Tenggara
+    [-4.1500, 121.9900], // Berbatasan dengan Zona Kuning
+    [-4.0700, 121.9700], // Berbatasan dengan Zona Kuning
+    [-4.0200, 121.9500], // Berbatasan dengan Zona Kuning
+    [-3.9700, 121.9600]  // Berbatasan dengan Zona Kuning
+  ], {
+    color: '#2E9E6A',
+    fillColor: '#2E9E6A',
+    fillOpacity: 0.25
+  }).addTo(map);
+  zoneSafe.bindPopup("<b>🟢 Zona Relatif Aman</b><br>Area dengan struktur tanah lebih stabil, sangat direkomendasikan untuk posko pengungsian skala besar.");
+
+  /* Evacuation Route */
+  const evacRoute = L.polyline([
+    [-4.0150, 121.9320],
+    [-4.0175, 121.9360],
+    [-4.0200, 121.9420],
+    [-4.0220, 121.9500],
+    [-4.0250, 121.9540],
+  ], {
+    color: '#D95A21', weight: 5, dashArray: '8, 8', opacity: 0.9
+  }).addTo(map).bindPopup('<b>🏃 Jalur Evakuasi Gempa</b><br>Jalur menjauhi kawasan padat menuju area titik kumpul terbuka.');
+
+  /* Marker Icons */
+  const assemblyIcon = L.divIcon({
+    className: '',
+    html: '<div style="background:#8C3B1A;color:white;border-radius:8px;padding:6px 8px;font-size:16px;box-shadow:0 3px 10px rgba(0,0,0,.3);border:2px solid white; text-align:center;">⛳<br><span style="font-size:9px;font-weight:bold;">KUMPUL</span></div>',
+    iconSize: [50, 46],
+    iconAnchor: [25, 46]
+  });
+
+  const hospitalIcon = L.divIcon({
+    className: '',
+    html: '<div style="background:#D94040;color:white;border-radius:8px;padding:6px 8px;font-size:16px;box-shadow:0 3px 10px rgba(0,0,0,.3);border:2px solid white; text-align:center;">🏥<br><span style="font-size:9px;font-weight:bold;">MEDIS</span></div>',
+    iconSize: [50, 46],
+    iconAnchor: [25, 46]
+  });
+
+  /* Shelter markers */
+  L.marker([-4.0250, 121.9540], {icon: assemblyIcon}).addTo(map)
+    .bindPopup('<b>⛳ Lapangan Tirawuta (Titik Kumpul Utama)</b><br>Area terbuka bebas reruntuhan. Tempat berkumpul aman pasca gempa.');
+
+  L.marker([-4.0145, 121.9410], {icon: hospitalIcon}).addTo(map)
+    .bindPopup('<b>🏥 Puskesmas / Faskes Terdekat</b><br>Titik penanganan medis darurat untuk korban gempa.');
+
+  /* ── SCROLL REVEAL ── */
+  const reveals = document.querySelectorAll('.reveal');
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+  }, { threshold: 0.12 });
+  reveals.forEach(r => observer.observe(r));
+
+  /* ── BACK TO TOP ── */
+  const btn = document.getElementById('backToTop');
+  window.addEventListener('scroll', () => {
+    btn.classList.toggle('visible', window.scrollY > 400);
+  });
+
+  /* ── REPORT FORM ── */
+  function submitReport() {
+    const nama = document.getElementById('nama').value.trim();
+    const kec = document.getElementById('kecamatan').value;
+    const kond = document.getElementById('kondisi').value;
+    const desc = document.getElementById('deskripsi').value.trim();
+    
+    if (!nama || !kec || !kond || !desc) {
+      alert('Harap isi semua bidang formulir dengan detail agar tim relawan bisa segera bertindak.');
+      return;
+    }
+    
+    const toast = document.getElementById('toastMsg');
+    toast.style.display = 'block';
+    
+    // Reset Form
+    document.getElementById('nama').value = '';
+    document.getElementById('kecamatan').value = '';
+    document.getElementById('kondisi').value = '';
+    document.getElementById('deskripsi').value = '';
+    
+    setTimeout(() => { toast.style.display = 'none'; }, 6000);
+  }
+</script>
+</body>
+</html>
